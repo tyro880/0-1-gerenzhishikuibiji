@@ -1,28 +1,50 @@
 import re
 from app import create_app
-from models import db, Folder, Note, Link
+from models import db, Folder, Note, Link, Tag, note_tags
 
 def extract_links(content):
     pattern = r'\[\[([^\]]+)\]\]'
     return re.findall(pattern, content)
 
+def clear_all_data():
+    print("正在清空旧数据...")
+    
+    Link.query.delete()
+    db.session.execute(note_tags.delete())
+    Note.query.delete()
+    Tag.query.delete()
+    
+    subfolders = Folder.query.filter(Folder.parent_id != None).all()
+    for f in subfolders:
+        db.session.delete(f)
+    db.session.commit()
+    
+    root_folders = Folder.query.all()
+    for f in root_folders:
+        db.session.delete(f)
+    db.session.commit()
+    
+    print("旧数据已清空！")
+
 def init_data():
     app = create_app()
     
     with app.app_context():
+        clear_all_data()
+        
         print("正在创建示例数据...")
         
         folder1 = Folder(name='编程开发')
         folder2 = Folder(name='数据库')
         folder3 = Folder(name='算法')
         db.session.add_all([folder1, folder2, folder3])
-        db.session.commit()
+        db.session.flush()
         
         folder1_1 = Folder(name='Python', parent_id=folder1.id)
         folder1_2 = Folder(name='JavaScript', parent_id=folder1.id)
         folder2_1 = Folder(name='SQLite', parent_id=folder2.id)
         db.session.add_all([folder1_1, folder1_2, folder2_1])
-        db.session.commit()
+        db.session.flush()
         
         note1 = Note(
             title='Python基础语法',
@@ -74,7 +96,7 @@ def init_data():
         
         notes = [note1, note2, note3, note4, note5, note6, note7, note8]
         db.session.add_all(notes)
-        db.session.commit()
+        db.session.flush()
         
         title_to_id = {n.title: n.id for n in notes}
         
@@ -92,21 +114,24 @@ def init_data():
         
         db.session.commit()
         
+        print("=" * 50)
         print("示例数据创建完成！")
-        print("\n创建的文件夹结构：")
+        print("=" * 50)
+        print("\n文件夹结构：")
         print("├── 编程开发")
-        print("│   ├── Python")
-        print("│   └── JavaScript")
+        print("│   ├── Python (3篇笔记)")
+        print("│   └── JavaScript (1篇笔记)")
         print("├── 数据库")
-        print("│   └── SQLite")
-        print("└── 算法")
+        print("│   └── SQLite (2篇笔记)")
+        print("└── 算法 (2篇笔记)")
         
-        print(f"\n创建的笔记（共{len(notes)}条）：")
-        for note in notes:
-            print(f"  - {note.title}")
+        print(f"\n笔记列表（共{len(notes)}条）：")
+        for i, note in enumerate(notes, 1):
+            print(f"  {i}. {note.title}")
         
         links_count = Link.query.count()
-        print(f"\n创建的链接关系：{links_count} 条")
+        print(f"\n链接关系：{links_count} 条")
+        print("=" * 50)
 
 if __name__ == '__main__':
     init_data()
