@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>回收站</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: #f8f9fa;
+        }
+        
+        .header {
+            height: 50px;
+            background: #2c3e50;
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 20px;
+        }
+        
+        .header h1 {
+            font-size: 18px;
+            font-weight: 500;
+        }
+        
+        .nav-links {
+            display: flex;
+            gap: 15px;
+        }
+        
+        .nav-links a {
+            color: rgba(255,255,255,0.8);
+            text-decoration: none;
+            font-size: 14px;
+        }
+        
+        .nav-links a:hover {
+            color: white;
+        }
+        
+        .container {
+            flex: 1;
+            padding: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+            width: 100%;
+        }
+        
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .page-header h2 {
+            font-size: 20px;
+            color: #212529;
+        }
+        
+        .actions {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #0056b3;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        
+        .btn-sm {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+        
+        .trash-list {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .trash-item {
+            display: flex;
+            align-items: center;
+            padding: 15px 20px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        
+        .trash-item:last-child {
+            border-bottom: none;
+        }
+        
+        .trash-item:hover {
+            background: #f8f9fa;
+        }
+        
+        .item-icon {
+            font-size: 20px;
+            margin-right: 15px;
+        }
+        
+        .item-info {
+            flex: 1;
+        }
+        
+        .item-title {
+            font-weight: 500;
+            color: #212529;
+            margin-bottom: 4px;
+        }
+        
+        .item-meta {
+            font-size: 12px;
+            color: #6c757d;
+        }
+        
+        .item-actions {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .empty-state {
+            padding: 60px 20px;
+            text-align: center;
+            color: #6c757d;
+        }
+        
+        .empty-state p {
+            margin-bottom: 15px;
+        }
+        
+        .info-box {
+            background: #e7f3ff;
+            border: 1px solid #b8daff;
+            border-radius: 4px;
+            padding: 12px 15px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: #004085;
+        }
+        
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        
+        .modal.active {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            min-width: 350px;
+        }
+        
+        .modal-content h3 {
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+        
+        .modal-content p {
+            color: #6c757d;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>🗑️ 回收站</h1>
+        <nav class="nav-links">
+            <a href="/">主页</a>
+            <a href="/graph">知识图谱</a>
+            <a href="/trash">回收站</a>
+        </nav>
+    </header>
+    
+    <div class="container">
+        <div class="info-box">
+            💡 提示：删除的笔记会在此保留 30 天，30 天后将自动永久删除。
+        </div>
+        
+        <div class="page-header">
+            <h2>已删除的笔记</h2>
+            <div class="actions">
+                <button class="btn btn-danger" onclick="confirmEmptyTrash()">清空回收站</button>
+                <button class="btn btn-primary" onclick="cleanupOld()">清理过期笔记</button>
+            </div>
+        </div>
+        
+        <div class="trash-list" id="trashList"></div>
+    </div>
+    
+    <div class="modal" id="confirmModal">
+        <div class="modal-content">
+            <h3 id="modalTitle">确认操作</h3>
+            <p id="modalMessage"></p>
+            <div class="modal-actions">
+                <button class="btn btn-sm btn-secondary" onclick="closeModal()">取消</button>
+                <button class="btn btn-sm btn-danger" id="modalConfirm">确认</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let pendingAction = null;
+        
+        async function loadTrash() {
+            const response = await fetch('/api/trash');
+            const notes = await response.json();
+            renderTrashList(notes);
+        }
+        
+        function renderTrashList(notes) {
+            const container = document.getElementById('trashList');
+            
+            if (notes.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <p>回收站为空</p>
+                        <a href="/" style="color:#007bff;text-decoration:none;">返回主页</a>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = notes.map(note => {
+                const deletedDate = note.deleted_at ? new Date(note.deleted_at) : null;
+                const deletedStr = deletedDate ? deletedDate.toLocaleString('zh-CN') : '未知';
+                
+                return `
+                    <div class="trash-item">
+                        <span class="item-icon">📄</span>
+                        <div class="item-info">
+                            <div class="item-title">${note.title}</div>
+                            <div class="item-meta">删除时间: ${deletedStr}</div>
+                        </div>
+                        <div class="item-actions">
+                            <button class="btn btn-sm btn-primary" onclick="restoreNote(${note.id})">恢复</button>
+                            <button class="btn btn-sm btn-danger" onclick="confirmDelete(${note.id}, '${note.title}')">永久删除</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function restoreNote(noteId) {
+            await fetch(`/api/trash/${noteId}/restore`, { method: 'POST' });
+            loadTrash();
+        }
+        
+        function confirmDelete(noteId, title) {
+            pendingAction = async () => {
+                await fetch(`/api/trash/${noteId}`, { method: 'DELETE' });
+                loadTrash();
+            };
+            
+            document.getElementById('modalTitle').textContent = '永久删除';
+            document.getElementById('modalMessage').textContent = `确定要永久删除笔记「${title}」吗？此操作无法撤销。`;
+            document.getElementById('confirmModal').classList.add('active');
+        }
+        
+        function confirmEmptyTrash() {
+            pendingAction = async () => {
+                await fetch('/api/trash/empty', { method: 'DELETE' });
+                loadTrash();
+            };
+            
+            document.getElementById('modalTitle').textContent = '清空回收站';
+            document.getElementById('modalMessage').textContent = '确定要清空回收站吗？所有笔记将被永久删除，此操作无法撤销。';
+            document.getElementById('confirmModal').classList.add('active');
+        }
+        
+        async function cleanupOld() {
+            const response = await fetch('/api/trash/cleanup', { method: 'POST' });
+            const result = await response.json();
+            alert(`已清理 ${result.count} 条过期笔记`);
+            loadTrash();
+        }
+        
+        function closeModal() {
+            document.getElementById('confirmModal').classList.remove('active');
+            pendingAction = null;
+        }
+        
+        document.getElementById('modalConfirm').onclick = async () => {
+            if (pendingAction) {
+                await pendingAction();
+            }
+            closeModal();
+        };
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTrash();
+        });
+    </script>
+</body>
+</html>
