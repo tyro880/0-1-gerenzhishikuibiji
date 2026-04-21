@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人知识库</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            height: 50px;
+            background: #2c3e50;
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 20px;
+        }
+        
+        .header h1 {
+            font-size: 18px;
+            font-weight: 500;
+        }
+        
+        .search-box {
+            flex: 1;
+            max-width: 400px;
+            position: relative;
+        }
+        
+        .search-box input {
+            width: 100%;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+            color: #333;
+        }
+        
+        .search-results.active {
+            display: block;
+        }
+        
+        .search-result-item {
+            padding: 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .search-result-item:hover {
+            background: #f5f5f5;
+        }
+        
+        .search-result-item .title {
+            font-weight: 500;
+            margin-bottom: 4px;
+        }
+        
+        .search-result-item .snippet {
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .nav-links {
+            display: flex;
+            gap: 15px;
+        }
+        
+        .nav-links a {
+            color: rgba(255,255,255,0.8);
+            text-decoration: none;
+            font-size: 14px;
+        }
+        
+        .nav-links a:hover {
+            color: white;
+        }
+        
+        .main-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 250px;
+            background: #f8f9fa;
+            border-right: 1px solid #e9ecef;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar-header {
+            padding: 15px;
+            border-bottom: 1px solid #e9ecef;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .sidebar-header h2 {
+            font-size: 14px;
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn:hover {
+            background: #0056b3;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+        }
+        
+        .btn-secondary:hover {
+            background: #545b62;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        
+        .folder-item, .note-item {
+            padding: 6px 8px;
+            cursor: pointer;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            margin: 2px 0;
+        }
+        
+        .folder-item:hover, .note-item:hover {
+            background: #e9ecef;
+        }
+        
+        .folder-item.active, .note-item.active {
+            background: #007bff;
+            color: white;
+        }
+        
+        .folder-item .icon, .note-item .icon {
+            width: 16px;
+            text-align: center;
+        }
+        
+        .folder-children {
+            margin-left: 20px;
+        }
+        
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .note-header {
+            padding: 15px 20px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        
+        .breadcrumb {
+            font-size: 12px;
+            color: #6c757d;
+            margin-bottom: 8px;
+        }
+        
+        .breadcrumb a {
+            color: #007bff;
+            text-decoration: none;
+        }
+        
+        .note-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #212529;
+        }
+        
+        .note-actions {
+            margin-top: 10px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        .splitter {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        
+        .editor-pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #e9ecef;
+        }
+        
+        .pane-header {
+            padding: 10px 15px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            font-size: 12px;
+            font-weight: 600;
+            color: #6c757d;
+        }
+        
+        .editor-pane textarea {
+            flex: 1;
+            padding: 15px;
+            border: none;
+            resize: none;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            outline: none;
+        }
+        
+        .preview-pane {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px 20px;
+            line-height: 1.6;
+        }
+        
+        .preview-pane h1, .preview-pane h2, .preview-pane h3, 
+        .preview-pane h4, .preview-pane h5, .preview-pane h6 {
+            margin-top: 1.5em;
+            margin-bottom: 0.5em;
+            font-weight: 600;
+        }
+        
+        .preview-pane h1 { font-size: 1.8em; }
+        .preview-pane h2 { font-size: 1.5em; }
+        .preview-pane h3 { font-size: 1.3em; }
+        
+        .preview-pane p {
+            margin-bottom: 1em;
+        }
+        
+        .preview-pane pre {
+            background: #f8f9fa;
+            padding: 12px;
+            border-radius: 4px;
+            overflow-x: auto;
+            margin-bottom: 1em;
+        }
+        
+        .preview-pane code {
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 0.9em;
+        }
+        
+        .preview-pane pre code {
+            padding: 0;
+        }
+        
+        .preview-pane p code {
+            background: #f1f3f4;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+        
+        .preview-pane blockquote {
+            border-left: 4px solid #dee2e6;
+            padding-left: 15px;
+            margin: 1em 0;
+            color: #6c757d;
+        }
+        
+        .preview-pane ul, .preview-pane ol {
+            margin-bottom: 1em;
+            padding-left: 2em;
+        }
+        
+        .preview-pane li {
+            margin-bottom: 0.25em;
+        }
+        
+        .preview-pane a {
+            color: #007bff;
+            text-decoration: none;
+        }
+        
+        .preview-pane a:hover {
+            text-decoration: underline;
+        }
+        
+        .note-link {
+            color: #007bff;
+            cursor: pointer;
+        }
+        
+        .note-link:hover {
+            text-decoration: underline;
+        }
+        
+        .note-footer {
+            padding: 15px 20px;
+            border-top: 1px solid #e9ecef;
+            background: #f8f9fa;
+        }
+        
+        .backlinks-section {
+            margin-top: 10px;
+        }
+        
+        .backlinks-section h4 {
+            font-size: 13px;
+            font-weight: 600;
+            color: #495057;
+            margin-bottom: 8px;
+        }
+        
+        .backlinks-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .backlink-item {
+            background: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        
+        .backlink-item:hover {
+            background: #e9ecef;
+        }
+        
+        .autocomplete-popup {
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            display: none;
+        }
+        
+        .autocomplete-popup.active {
+            display: block;
+        }
+        
+        .autocomplete-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+        }
+        
+        .autocomplete-item:hover, .autocomplete-item.selected {
+            background: #007bff;
+            color: white;
+        }
+        
+        .autocomplete-item:last-child {
+            border-bottom: none;
+        }
+        
+        .link-preview {
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            padding: 12px;
+            max-width: 300px;
+            z-index: 1000;
+            display: none;
+        }
+        
+        .link-preview.active {
+            display: block;
+        }
+        
+        .link-preview h5 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #212529;
+        }
+        
+        .link-preview p {
+            font-size: 12px;
+            color: #6c757d;
+            line-height: 1.5;
+            margin: 0;
+        }
+        
+        .save-indicator {
+            font-size: 12px;
+            color: #6c757d;
+            margin-left: 10px;
+        }
+        
+        .save-indicator.saving {
+            color: #ffc107;
+        }
+        
+        .save-indicator.saved {
+            color: #28a745;
+        }
+        
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #6c757d;
+        }
+        
+        .empty-state p {
+            margin-bottom: 15px;
+        }
+        
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+        
+        .modal.active {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            min-width: 350px;
+        }
+        
+        .modal-content h3 {
+            margin-bottom: 20px;
+            font-size: 18px;
+        }
+        
+        .modal-content input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+        
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+        
+        .no-folders {
+            padding: 20px;
+            text-align: center;
+            color: #6c757d;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>📚 个人知识库</h1>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="搜索笔记...">
+            <div class="search-results" id="searchResults"></div>
+        </div>
+        <nav class="nav-links">
+            <a href="/">主页</a>
+            <a href="/graph">知识图谱</a>
+            <a href="/trash">回收站</a>
+        </nav>
+    </header>
+    
+    <div class="main-container">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>文件夹</h2>
+                <button class="btn" id="btnCreateFolder">+ 文件夹</button>
+            </div>
+            <div class="sidebar-content" id="folderTreeContainer">
+            </div>
+            
+            <div class="sidebar-header">
+                <h2>笔记</h2>
+                <button class="btn" id="btnCreateNote">+ 笔记</button>
+            </div>
+            <div class="sidebar-content" id="notesListContainer">
+            </div>
+        </aside>
+        
+        <main class="editor-container" id="editorContainer">
+            <div class="empty-state" id="emptyState">
+                <p>选择一个笔记开始编辑，或创建新笔记</p>
+                <button class="btn" id="btnCreateNoteMain">创建新笔记</button>
+            </div>
+            
+            <div id="noteEditor" style="display: none; flex: 1; flex-direction: column;">
+                <div class="note-header">
+                    <div class="breadcrumb" id="breadcrumb"></div>
+                    <div class="note-title" id="noteTitle"></div>
+                    <div class="note-actions">
+                        <button class="btn btn-secondary" id="btnRename">重命名</button>
+                        <button class="btn btn-danger" id="btnDelete">删除</button>
+                        <span class="save-indicator" id="saveIndicator"></span>
+                    </div>
+                </div>
+                
+                <div class="splitter">
+                    <div class="editor-pane">
+                        <div class="pane-header">Markdown</div>
+                        <textarea id="editor" placeholder="在这里输入 Markdown 内容..."></textarea>
+                    </div>
+                    <div class="preview-pane">
+                        <div class="pane-header">预览</div>
+                        <div id="preview"></div>
+                    </div>
+                </div>
+                
+                <div class="note-footer">
+                    <div class="backlinks-section">
+                        <h4>引用此笔记的笔记：</h4>
+                        <div class="backlinks-list" id="backlinks"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <div class="modal" id="createModal">
+        <div class="modal-content">
+            <h3 id="modalTitle">创建新笔记</h3>
+            <input type="text" id="modalInput" placeholder="输入名称...">
+            <div class="modal-actions">
+                <button class="btn btn-secondary" id="btnCancel">取消</button>
+                <button class="btn" id="btnConfirm">确认</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="autocomplete-popup" id="autocompletePopup"></div>
+    <div class="link-preview" id="linkPreview"></div>
+    
+    <script>
+        let currentNoteId = null;
+        let currentFolderId = null;
+        let saveTimer = null;
+        let allNotes = [];
+        let autocompleteIndex = 0;
+        let modalType = null;
+        let searchTimer = null;
+        
+        let foldersData = [];
+        let notesData = [];
+        
+        marked.setOptions({
+            highlight: function(code, lang) {
+                if (lang && hljs.getLanguage(lang)) {
+                    return hljs.highlight(code, { language: lang }).value;
+                }
+                return hljs.highlightAuto(code).value;
+            }
+        });
+        
+        function init() {
+            loadFolders();
+            loadNotes();
+            loadAllNotes();
+            bindEvents();
+        }
+        
+        async function loadAllNotes() {
+            const response = await fetch('/api/notes/all-titles');
+            allNotes = await response.json();
+        }
+        
+        async function loadFolders() {
+            const response = await fetch('/api/folders');
+            foldersData = await response.json();
+            renderFolderTree();
+        }
+        
+        async function loadNotes() {
+            const url = currentFolderId !== null 
+                ? '/api/notes?folder_id=' + currentFolderId
+                : '/api/notes';
+            const response = await fetch(url);
+            notesData = await response.json();
+            renderNotesList();
+        }
+        
+        function renderFolderTree() {
+            const container = document.getElementById('folderTreeContainer');
+            container.innerHTML = '';
+            
+            const rootDiv = document.createElement('div');
+            rootDiv.className = 'folder-item' + (currentFolderId === null ? ' active' : '');
+            rootDiv.dataset.folderId = 'root';
+            
+            const rootIcon = document.createElement('span');
+            rootIcon.className = 'icon';
+            rootIcon.textContent = '📁';
+            
+            const rootText = document.createElement('span');
+            rootText.textContent = '根目录';
+            
+            rootDiv.appendChild(rootIcon);
+            rootDiv.appendChild(rootText);
+            rootDiv.onclick = function() {
+                currentFolderId = null;
+                loadFolders();
+                loadNotes();
+            };
+            container.appendChild(rootDiv);
+            
+            renderFoldersRecursive(foldersData, container, 0);
+        }
+        
+        function renderFoldersRecursive(folders, container, level) {
+            folders.forEach(folder => {
+                const folderDiv = document.createElement('div');
+                if (level > 0) {
+                    folderDiv.style.marginLeft = '20px';
+                }
+                
+                const folderItem = document.createElement('div');
+                folderItem.className = 'folder-item' + (currentFolderId === folder.id ? ' active' : '');
+                folderItem.dataset.folderId = folder.id;
+                
+                const icon = document.createElement('span');
+                icon.className = 'icon';
+                icon.textContent = folder.children.length > 0 ? '📂' : '📁';
+                
+                const name = document.createElement('span');
+                name.textContent = folder.name;
+                
+                folderItem.appendChild(icon);
+                folderItem.appendChild(name);
+                
+                if (folder.notes_count > 0) {
+                    const count = document.createElement('span');
+                    count.style.marginLeft = 'auto';
+                    count.style.color = '#666';
+                    count.style.fontSize = '11px';
+                    count.textContent = '(' + folder.notes_count + ')';
+                    folderItem.appendChild(count);
+                }
+                
+                folderItem.onclick = function() {
+                    currentFolderId = folder.id;
+                    loadFolders();
+                    loadNotes();
+                };
+                
+                folderDiv.appendChild(folderItem);
+                container.appendChild(folderDiv);
+                
+                if (folder.children.length > 0) {
+                    renderFoldersRecursive(folder.children, container, level + 1);
+                }
+            });
+        }
+        
+        function renderNotesList() {
+            const container = document.getElementById('notesListContainer');
+            container.innerHTML = '';
+            
+            if (notesData.length === 0) {
+                const emptyDiv = document.createElement('div');
+                emptyDiv.className = 'no-folders';
+                emptyDiv.textContent = '暂无笔记';
+                container.appendChild(emptyDiv);
+                return;
+            }
+            
+            notesData.forEach(note => {
+                const noteDiv = document.createElement('div');
+                noteDiv.className = 'note-item' + (currentNoteId === note.id ? ' active' : '');
+                noteDiv.dataset.noteId = note.id;
+                
+                const icon = document.createElement('span');
+                icon.className = 'icon';
+                icon.textContent = '📄';
+                
+                const title = document.createElement('span');
+                title.textContent = note.title;
+                
+                noteDiv.appendChild(icon);
+                noteDiv.appendChild(title);
+                
+                noteDiv.onclick = function() {
+                    loadNote(note.id);
+                };
+                
+                container.appendChild(noteDiv);
+            });
+        }
+        
+        async function loadNote(noteId) {
+            const response = await fetch('/api/notes/' + noteId);
+            const note = await response.json();
+            
+            currentNoteId = noteId;
+            document.getElementById('emptyState').style.display = 'none';
+            document.getElementById('noteEditor').style.display = 'flex';
+            
+            const breadcrumb = document.getElementById('breadcrumb');
+            if (note.breadcrumb.length > 0) {
+                breadcrumb.innerHTML = note.breadcrumb.map(function(f, i) {
+                    return '<a href="#" data-folder-id="' + f.id + '">' + f.name + '</a>';
+                }).join(' / ');
+            } else {
+                breadcrumb.innerHTML = '根目录';
+            }
+            
+            document.getElementById('noteTitle').textContent = note.title;
+            document.getElementById('editor').value = note.content;
+            updatePreview();
+            
+            const backlinksContainer = document.getElementById('backlinks');
+            if (note.referencing_notes.length > 0) {
+                backlinksContainer.innerHTML = note.referencing_notes.map(function(ref) {
+                    return '<div class="backlink-item" data-note-id="' + ref.id + '">' + ref.title + '</div>';
+                }).join('');
+            } else {
+                backlinksContainer.innerHTML = '<span style="color:#6c757d;font-size:12px;">暂无引用</span>';
+            }
+            
+            loadNotes();
+            loadAllNotes();
+        }
+        
+        function updatePreview() {
+            const editor = document.getElementById('editor');
+            const preview = document.getElementById('preview');
+            
+            let content = editor.value;
+            content = content.replace(/\[\[([^\]]+)\]\]/g, function(match, title) {
+                const note = allNotes.find(function(n) { return n.title === title; });
+                if (note) {
+                    return '<a href="#" class="note-link" data-id="' + note.id + '" data-title="' + title + '">[[' + title + ']]</a>';
+                }
+                return '<span style="color:#dc3545;">[[' + title + ']]</span>';
+            });
+            
+            preview.innerHTML = marked.parse(content);
+        }
+        
+        function autoSave() {
+            if (!currentNoteId) return;
+            
+            const indicator = document.getElementById('saveIndicator');
+            indicator.textContent = '正在保存...';
+            indicator.className = 'save-indicator saving';
+            
+            const content = document.getElementById('editor').value;
+            
+            if (saveTimer) clearTimeout(saveTimer);
+            
+            saveTimer = setTimeout(async function() {
+                await fetch('/api/notes/' + currentNoteId, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content: content })
+                });
+                
+                indicator.textContent = '已保存';
+                indicator.className = 'save-indicator saved';
+                
+                setTimeout(function() {
+                    indicator.textContent = '';
+                }, 2000);
+                
+                loadAllNotes();
+            }, 3000);
+        }
+        
+        function showAutocomplete(editor, startPos) {
+            const popup = document.getElementById('autocompletePopup');
+            const text = editor.value;
+            const bracketPos = text.lastIndexOf('[[', startPos);
+            
+            if (bracketPos === -1) {
+                popup.classList.remove('active');
+                return;
+            }
+            
+            const query = text.substring(bracketPos + 2, startPos).toLowerCase();
+            let matches = allNotes.filter(function(n) { 
+                return n.title.toLowerCase().indexOf(query) !== -1; 
+            });
+            
+            if (matches.length === 0) {
+                popup.classList.remove('active');
+                return;
+            }
+            
+            autocompleteIndex = 0;
+            popup.innerHTML = matches.map(function(note, i) {
+                return '<div class="autocomplete-item ' + (i === 0 ? 'selected' : '') + '" data-title="' + note.title + '" data-index="' + i + '">' + note.title + '</div>';
+            }).join('');
+            
+            const rect = editor.getBoundingClientRect();
+            const lineHeight = 21;
+            const currentLine = text.substring(0, startPos).split('\n').length;
+            const lineStart = text.lastIndexOf('\n', startPos - 1) + 1;
+            const col = startPos - lineStart;
+            
+            popup.style.left = (rect.left + Math.min(col * 8.4, rect.width - 200)) + 'px';
+            popup.style.top = (rect.top + currentLine * lineHeight) + 'px';
+            popup.classList.add('active');
+        }
+        
+        function insertAutocomplete(title, bracketPos, startPos) {
+            const editor = document.getElementById('editor');
+            const text = editor.value;
+            const before = text.substring(0, bracketPos + 2);
+            const after = text.substring(startPos);
+            
+            editor.value = before + title + ']]' + after;
+            editor.focus();
+            editor.selectionStart = editor.selectionEnd = before.length + title.length + 2;
+            
+            document.getElementById('autocompletePopup').classList.remove('active');
+            updatePreview();
+            autoSave();
+        }
+        
+        function showModal(type) {
+            modalType = type;
+            const modal = document.getElementById('createModal');
+            const title = document.getElementById('modalTitle');
+            const input = document.getElementById('modalInput');
+            
+            if (type === 'folder') {
+                title.textContent = '创建新文件夹';
+                input.placeholder = '文件夹名称';
+            } else if (type === 'note') {
+                title.textContent = '创建新笔记';
+                input.placeholder = '笔记标题';
+            } else if (type === 'rename') {
+                title.textContent = '重命名笔记';
+                input.value = document.getElementById('noteTitle').textContent;
+                input.placeholder = '新标题';
+            }
+            
+            input.value = '';
+            modal.classList.add('active');
+            input.focus();
+        }
+        
+        function hideModal() {
+            document.getElementById('createModal').classList.remove('active');
+        }
+        
+        async function confirmModal() {
+            const name = document.getElementById('modalInput').value.trim();
+            if (!name) return;
+            
+            if (modalType === 'folder') {
+                await fetch('/api/folders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name, parent_id: currentFolderId })
+                });
+                loadFolders();
+            } else if (modalType === 'note') {
+                const response = await fetch('/api/notes', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        title: name, 
+                        folder_id: currentFolderId,
+                        content: ''
+                    })
+                });
+                const note = await response.json();
+                loadNote(note.id);
+                loadNotes();
+            } else if (modalType === 'rename') {
+                await fetch('/api/notes/' + currentNoteId, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: name })
+                });
+                document.getElementById('noteTitle').textContent = name;
+                loadNotes();
+                loadAllNotes();
+            }
+            
+            hideModal();
+        }
+        
+        async function deleteNote() {
+            if (!currentNoteId) return;
+            if (!confirm('确定要将此笔记移到回收站吗？')) return;
+            
+            await fetch('/api/notes/' + currentNoteId, {
+                method: 'DELETE'
+            });
+            
+            currentNoteId = null;
+            document.getElementById('noteEditor').style.display = 'none';
+            document.getElementById('emptyState').style.display = 'flex';
+            loadNotes();
+            loadAllNotes();
+        }
+        
+        async function performSearch(query) {
+            if (!query.trim()) {
+                document.getElementById('searchResults').classList.remove('active');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/search/simple?q=' + encodeURIComponent(query));
+                const results = await response.json();
+                
+                const container = document.getElementById('searchResults');
+                if (results.length === 0) {
+                    container.innerHTML = '<div class="search-result-item"><div class="snippet">无搜索结果</div></div>';
+                } else {
+                    container.innerHTML = results.map(function(r) {
+                        return '<div class="search-result-item" data-note-id="' + r.id + '">' +
+                            '<div class="title">' + r.title + '</div>' +
+                            '<div class="snippet">' + r.preview + '</div>' +
+                            '</div>';
+                    }).join('');
+                }
+                container.classList.add('active');
+            } catch (err) {
+                console.error('Search error:', err);
+            }
+        }
+        
+        function bindEvents() {
+            const folderContainer = document.getElementById('folderTreeContainer');
+            folderContainer.addEventListener('click', function(e) {
+                const folderItem = e.target.closest('.folder-item');
+                if (folderItem) {
+                    const folderId = folderItem.dataset.folderId;
+                    if (folderId === 'root') {
+                        currentFolderId = null;
+                    } else {
+                        currentFolderId = parseInt(folderId);
+                    }
+                    loadFolders();
+                    loadNotes();
+                }
+            });
+            
+            const notesContainer = document.getElementById('notesListContainer');
+            notesContainer.addEventListener('click', function(e) {
+                const noteItem = e.target.closest('.note-item');
+                if (noteItem) {
+                    const noteId = parseInt(noteItem.dataset.noteId);
+                    loadNote(noteId);
+                }
+            });
+            
+            const backlinksContainer = document.getElementById('backlinks');
+            backlinksContainer.addEventListener('click', function(e) {
+                const backlinkItem = e.target.closest('.backlink-item');
+                if (backlinkItem) {
+                    const noteId = parseInt(backlinkItem.dataset.noteId);
+                    loadNote(noteId);
+                }
+            });
+            
+            const breadcrumbContainer = document.getElementById('breadcrumb');
+            breadcrumbContainer.addEventListener('click', function(e) {
+                if (e.target.tagName === 'A') {
+                    e.preventDefault();
+                    const folderId = parseInt(e.target.dataset.folderId);
+                    currentFolderId = folderId;
+                    loadFolders();
+                    loadNotes();
+                }
+            });
+            
+            const editor = document.getElementById('editor');
+            editor.addEventListener('input', function() {
+                updatePreview();
+                autoSave();
+            });
+            
+            editor.addEventListener('keydown', function(e) {
+                const popup = document.getElementById('autocompletePopup');
+                
+                if (popup.classList.contains('active')) {
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        const items = popup.querySelectorAll('.autocomplete-item');
+                        items[autocompleteIndex].classList.remove('selected');
+                        autocompleteIndex = (autocompleteIndex + 1) % items.length;
+                        items[autocompleteIndex].classList.add('selected');
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        const items = popup.querySelectorAll('.autocomplete-item');
+                        items[autocompleteIndex].classList.remove('selected');
+                        autocompleteIndex = (autocompleteIndex - 1 + items.length) % items.length;
+                        items[autocompleteIndex].classList.add('selected');
+                    } else if (e.key === 'Enter' || e.key === 'Tab') {
+                        e.preventDefault();
+                        const selected = popup.querySelector('.autocomplete-item.selected');
+                        if (selected) {
+                            const bracketPos = editor.value.lastIndexOf('[[', editor.selectionStart);
+                            insertAutocomplete(selected.dataset.title, bracketPos, editor.selectionStart);
+                        }
+                    } else if (e.key === 'Escape') {
+                        popup.classList.remove('active');
+                    }
+                }
+            });
+            
+            editor.addEventListener('keyup', function(e) {
+                if (e.key === '[' || editor.value.substring(editor.selectionStart - 2, editor.selectionStart) === '[[') {
+                    showAutocomplete(editor, editor.selectionStart);
+                }
+            });
+            
+            const popup = document.getElementById('autocompletePopup');
+            popup.addEventListener('click', function(e) {
+                const item = e.target.closest('.autocomplete-item');
+                if (item) {
+                    const editor = document.getElementById('editor');
+                    const bracketPos = editor.value.lastIndexOf('[[', editor.selectionStart);
+                    insertAutocomplete(item.dataset.title, bracketPos, editor.selectionStart);
+                }
+            });
+            
+            const searchInput = document.getElementById('searchInput');
+            searchInput.addEventListener('input', function() {
+                if (searchTimer) clearTimeout(searchTimer);
+                searchTimer = setTimeout(function() {
+                    performSearch(searchInput.value);
+                }, 300);
+            });
+            
+            searchInput.addEventListener('focus', function() {
+                if (searchInput.value.trim()) {
+                    performSearch(searchInput.value);
+                }
+            });
+            
+            const searchResults = document.getElementById('searchResults');
+            searchResults.addEventListener('click', function(e) {
+                const item = e.target.closest('.search-result-item');
+                if (item) {
+                    const noteId = parseInt(item.dataset.noteId);
+                    loadNote(noteId);
+                    searchResults.classList.remove('active');
+                }
+            });
+            
+            document.getElementById('btnCreateFolder').addEventListener('click', function() {
+                showModal('folder');
+            });
+            
+            document.getElementById('btnCreateNote').addEventListener('click', function() {
+                showModal('note');
+            });
+            
+            document.getElementById('btnCreateNoteMain').addEventListener('click', function() {
+                showModal('note');
+            });
+            
+            document.getElementById('btnRename').addEventListener('click', function() {
+                showModal('rename');
+            });
+            
+            document.getElementById('btnDelete').addEventListener('click', deleteNote);
+            
+            document.getElementById('btnCancel').addEventListener('click', hideModal);
+            
+            document.getElementById('btnConfirm').addEventListener('click', confirmModal);
+            
+            document.getElementById('modalInput').addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    confirmModal();
+                } else if (e.key === 'Escape') {
+                    hideModal();
+                }
+            });
+            
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.search-box')) {
+                    document.getElementById('searchResults').classList.remove('active');
+                }
+                if (!e.target.closest('.autocomplete-popup') && !e.target.closest('#editor')) {
+                    document.getElementById('autocompletePopup').classList.remove('active');
+                }
+            });
+        }
+        
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
