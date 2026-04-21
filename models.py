@@ -83,6 +83,29 @@ class Note(db.Model):
             return text[:length] + '...'
         return text
 
+note_tags = db.Table('note_tags',
+    db.Column('note_id', db.Integer, db.ForeignKey('notes.id'), primary_key=True),
+    db.Column('tag_id', db.Integer, db.ForeignKey('tags.id'), primary_key=True)
+)
+
+class Tag(db.Model):
+    __tablename__ = 'tags'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False, unique=True)
+    color = db.Column(db.String(20), default='#007bff')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    notes = db.relationship('Note', secondary=note_tags, backref=db.backref('tags', lazy='dynamic'))
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'name': self.name,
+            'color': self.color,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
 class Link(db.Model):
     __tablename__ = 'links'
     
