@@ -89,11 +89,6 @@
             color: #666;
         }
         
-        .search-result-item mark {
-            background: #ffeb3b;
-            padding: 0 2px;
-        }
-        
         .nav-links {
             display: flex;
             gap: 15px;
@@ -173,15 +168,6 @@
             padding: 10px;
         }
         
-        .folder-tree {
-            list-style: none;
-        }
-        
-        .folder-tree ul {
-            list-style: none;
-            padding-left: 20px;
-        }
-        
         .folder-item, .note-item {
             padding: 6px 8px;
             cursor: pointer;
@@ -190,6 +176,7 @@
             align-items: center;
             gap: 6px;
             font-size: 13px;
+            margin: 2px 0;
         }
         
         .folder-item:hover, .note-item:hover {
@@ -201,17 +188,13 @@
             color: white;
         }
         
-        .folder-item .icon {
+        .folder-item .icon, .note-item .icon {
             width: 16px;
             text-align: center;
         }
         
         .folder-children {
-            display: none;
-        }
-        
-        .folder-children.expanded {
-            display: block;
+            margin-left: 20px;
         }
         
         .editor-container {
@@ -235,10 +218,6 @@
         .breadcrumb a {
             color: #007bff;
             text-decoration: none;
-        }
-        
-        .breadcrumb a:hover {
-            text-decoration: underline;
         }
         
         .note-title {
@@ -560,25 +539,23 @@
         <aside class="sidebar">
             <div class="sidebar-header">
                 <h2>文件夹</h2>
-                <button class="btn" onclick="createFolder()">+ 文件夹</button>
+                <button class="btn" id="btnCreateFolder">+ 文件夹</button>
             </div>
-            <div class="sidebar-content">
-                <div class="folder-tree" id="folderTree"></div>
+            <div class="sidebar-content" id="folderTreeContainer">
             </div>
             
             <div class="sidebar-header">
                 <h2>笔记</h2>
-                <button class="btn" onclick="createNote()">+ 笔记</button>
+                <button class="btn" id="btnCreateNote">+ 笔记</button>
             </div>
-            <div class="sidebar-content">
-                <div class="folder-tree" id="notesList"></div>
+            <div class="sidebar-content" id="notesListContainer">
             </div>
         </aside>
         
         <main class="editor-container" id="editorContainer">
             <div class="empty-state" id="emptyState">
                 <p>选择一个笔记开始编辑，或创建新笔记</p>
-                <button class="btn" onclick="createNote()">创建新笔记</button>
+                <button class="btn" id="btnCreateNoteMain">创建新笔记</button>
             </div>
             
             <div id="noteEditor" style="display: none; flex: 1; flex-direction: column;">
@@ -586,8 +563,8 @@
                     <div class="breadcrumb" id="breadcrumb"></div>
                     <div class="note-title" id="noteTitle"></div>
                     <div class="note-actions">
-                        <button class="btn btn-secondary" onclick="renameNote()">重命名</button>
-                        <button class="btn btn-danger" onclick="deleteNote()">删除</button>
+                        <button class="btn btn-secondary" id="btnRename">重命名</button>
+                        <button class="btn btn-danger" id="btnDelete">删除</button>
                         <span class="save-indicator" id="saveIndicator"></span>
                     </div>
                 </div>
@@ -618,8 +595,8 @@
             <h3 id="modalTitle">创建新笔记</h3>
             <input type="text" id="modalInput" placeholder="输入名称...">
             <div class="modal-actions">
-                <button class="btn btn-secondary" onclick="closeModal()">取消</button>
-                <button class="btn" onclick="confirmModal()">确认</button>
+                <button class="btn btn-secondary" id="btnCancel">取消</button>
+                <button class="btn" id="btnConfirm">确认</button>
             </div>
         </div>
     </div>
@@ -633,6 +610,11 @@
         let saveTimer = null;
         let allNotes = [];
         let autocompleteIndex = 0;
+        let modalType = null;
+        let searchTimer = null;
+        
+        let foldersData = [];
+        let notesData = [];
         
         marked.setOptions({
             highlight: function(code, lang) {
@@ -643,6 +625,13 @@
             }
         });
         
+        function init() {
+            loadFolders();
+            loadNotes();
+            loadAllNotes();
+            bindEvents();
+        }
+        
         async function loadAllNotes() {
             const response = await fetch('/api/notes/all-titles');
             allNotes = await response.json();
@@ -650,140 +639,128 @@
         
         async function loadFolders() {
             const response = await fetch('/api/folders');
-            const folders = await response.json();
-            renderFolderTree(folders);
-        }
-        
-        function renderFolderTree(folders, parentElement = document.getElementById('folderTree')) {
-            parentElement.innerHTML = '';
-            
-            const rootItem = document.createElement('div');
-            rootItem.className = 'folder-item' + (currentFolderId === null ? ' active' : '');
-            rootItem.innerHTML = '<span class="icon">📁</span> 根目录';
-            rootItem.onclick = (e) => {
-                e.stopPropagation();
-                selectFolder(null);
-            };
-            parentElement.appendChild(rootItem);
-            
-            function renderFolders(items, container, level = 0) {
-                items.forEach(folder => {
-                    const item = document.createElement('li');
-                    item.innerHTML = `
-                        <div class="folder-item" data-id="${folder.id}">
-                            <span class="icon">${folder.children.length > 0 ? '📂' : '📁'}</span>
-                            ${folder.name}
-                            ${folder.notes_count > 0 ? `<span style="margin-left:auto;color:#666;font-size:11px;">(${folder.notes_count})</span>` : ''}
-                        </div>
-                        <ul class="folder-children"></ul>
-                    `;
-                    
-                    const folderDiv = item.querySelector('.folder-item');
-                    folderDiv.onclick = (e) => {
-                        e.stopPropagation();
-                        selectFolder(folder.id);
-                        
-                        const children = item.querySelector('.folder-children');
-                        if (folder.children.length > 0) {
-                            children.classList.toggle('expanded');
-                        }
-                    };
-                    
-                    folderDiv.setAttribute('draggable', 'true');
-                    folderDiv.addEventListener('dragstart', (e) => {
-                        e.dataTransfer.setData('folderId', folder.id);
-                    });
-                    
-                    folderDiv.addEventListener('dragover', (e) => {
-                        e.preventDefault();
-                        folderDiv.style.background = '#e9ecef';
-                    });
-                    
-                    folderDiv.addEventListener('dragleave', () => {
-                        folderDiv.style.background = '';
-                    });
-                    
-                    folderDiv.addEventListener('drop', async (e) => {
-                        e.preventDefault();
-                        folderDiv.style.background = '';
-                        
-                        const noteId = e.dataTransfer.getData('noteId');
-                        const draggedFolderId = e.dataTransfer.getData('folderId');
-                        
-                        if (noteId) {
-                            await fetch(`/api/notes/${noteId}`, {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ folder_id: folder.id })
-                            });
-                            loadNotes();
-                        } else if (draggedFolderId && draggedFolderId != folder.id) {
-                            await fetch(`/api/folders/${draggedFolderId}`, {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ parent_id: folder.id })
-                            });
-                            loadFolders();
-                        }
-                    });
-                    
-                    container.appendChild(item);
-                    
-                    if (folder.children.length > 0) {
-                        const childrenContainer = item.querySelector('.folder-children');
-                        renderFolders(folder.children, childrenContainer, level + 1);
-                        childrenContainer.classList.add('expanded');
-                    }
-                });
-            }
-            
-            const folderList = document.createElement('ul');
-            folderList.style.marginLeft = '20px';
-            renderFolders(folders, folderList);
-            parentElement.appendChild(folderList);
-        }
-        
-        async function selectFolder(folderId) {
-            currentFolderId = folderId;
-            loadFolders();
-            loadNotes();
+            foldersData = await response.json();
+            renderFolderTree();
         }
         
         async function loadNotes() {
             const url = currentFolderId !== null 
-                ? `/api/notes?folder_id=${currentFolderId}`
+                ? '/api/notes?folder_id=' + currentFolderId
                 : '/api/notes';
             const response = await fetch(url);
-            const notes = await response.json();
-            renderNotesList(notes);
+            notesData = await response.json();
+            renderNotesList();
         }
         
-        function renderNotesList(notes) {
-            const container = document.getElementById('notesList');
+        function renderFolderTree() {
+            const container = document.getElementById('folderTreeContainer');
             container.innerHTML = '';
             
-            if (notes.length === 0) {
-                container.innerHTML = '<div class="no-folders">暂无笔记</div>';
+            const rootDiv = document.createElement('div');
+            rootDiv.className = 'folder-item' + (currentFolderId === null ? ' active' : '');
+            rootDiv.dataset.folderId = 'root';
+            
+            const rootIcon = document.createElement('span');
+            rootIcon.className = 'icon';
+            rootIcon.textContent = '📁';
+            
+            const rootText = document.createElement('span');
+            rootText.textContent = '根目录';
+            
+            rootDiv.appendChild(rootIcon);
+            rootDiv.appendChild(rootText);
+            rootDiv.onclick = function() {
+                currentFolderId = null;
+                loadFolders();
+                loadNotes();
+            };
+            container.appendChild(rootDiv);
+            
+            renderFoldersRecursive(foldersData, container, 0);
+        }
+        
+        function renderFoldersRecursive(folders, container, level) {
+            folders.forEach(folder => {
+                const folderDiv = document.createElement('div');
+                if (level > 0) {
+                    folderDiv.style.marginLeft = '20px';
+                }
+                
+                const folderItem = document.createElement('div');
+                folderItem.className = 'folder-item' + (currentFolderId === folder.id ? ' active' : '');
+                folderItem.dataset.folderId = folder.id;
+                
+                const icon = document.createElement('span');
+                icon.className = 'icon';
+                icon.textContent = folder.children.length > 0 ? '📂' : '📁';
+                
+                const name = document.createElement('span');
+                name.textContent = folder.name;
+                
+                folderItem.appendChild(icon);
+                folderItem.appendChild(name);
+                
+                if (folder.notes_count > 0) {
+                    const count = document.createElement('span');
+                    count.style.marginLeft = 'auto';
+                    count.style.color = '#666';
+                    count.style.fontSize = '11px';
+                    count.textContent = '(' + folder.notes_count + ')';
+                    folderItem.appendChild(count);
+                }
+                
+                folderItem.onclick = function() {
+                    currentFolderId = folder.id;
+                    loadFolders();
+                    loadNotes();
+                };
+                
+                folderDiv.appendChild(folderItem);
+                container.appendChild(folderDiv);
+                
+                if (folder.children.length > 0) {
+                    renderFoldersRecursive(folder.children, container, level + 1);
+                }
+            });
+        }
+        
+        function renderNotesList() {
+            const container = document.getElementById('notesListContainer');
+            container.innerHTML = '';
+            
+            if (notesData.length === 0) {
+                const emptyDiv = document.createElement('div');
+                emptyDiv.className = 'no-folders';
+                emptyDiv.textContent = '暂无笔记';
+                container.appendChild(emptyDiv);
                 return;
             }
             
-            notes.forEach(note => {
-                const item = document.createElement('div');
-                item.className = 'note-item' + (currentNoteId === note.id ? ' active' : '');
-                item.innerHTML = '<span class="icon">📄</span> ' + note.title;
-                item.onclick = () => loadNote(note.id);
+            notesData.forEach(note => {
+                const noteDiv = document.createElement('div');
+                noteDiv.className = 'note-item' + (currentNoteId === note.id ? ' active' : '');
+                noteDiv.dataset.noteId = note.id;
                 
-                item.setAttribute('draggable', 'true');
-                item.addEventListener('dragstart', (e) => {
-                    e.dataTransfer.setData('noteId', note.id);
-                });
+                const icon = document.createElement('span');
+                icon.className = 'icon';
+                icon.textContent = '📄';
                 
-                container.appendChild(item);
+                const title = document.createElement('span');
+                title.textContent = note.title;
+                
+                noteDiv.appendChild(icon);
+                noteDiv.appendChild(title);
+                
+                noteDiv.onclick = function() {
+                    loadNote(note.id);
+                };
+                
+                container.appendChild(noteDiv);
             });
         }
         
         async function loadNote(noteId) {
-            const response = await fetch(`/api/notes/${noteId}`);
+            const response = await fetch('/api/notes/' + noteId);
             const note = await response.json();
             
             currentNoteId = noteId;
@@ -792,9 +769,9 @@
             
             const breadcrumb = document.getElementById('breadcrumb');
             if (note.breadcrumb.length > 0) {
-                breadcrumb.innerHTML = note.breadcrumb.map((f, i) => 
-                    `<a href="#" onclick="selectFolder(${f.id});return false;">${f.name}</a>`
-                ).join(' / ');
+                breadcrumb.innerHTML = note.breadcrumb.map(function(f, i) {
+                    return '<a href="#" data-folder-id="' + f.id + '">' + f.name + '</a>';
+                }).join(' / ');
             } else {
                 breadcrumb.innerHTML = '根目录';
             }
@@ -805,9 +782,9 @@
             
             const backlinksContainer = document.getElementById('backlinks');
             if (note.referencing_notes.length > 0) {
-                backlinksContainer.innerHTML = note.referencing_notes.map(ref => 
-                    `<div class="backlink-item" onclick="loadNote(${ref.id})">${ref.title}</div>`
-                ).join('');
+                backlinksContainer.innerHTML = note.referencing_notes.map(function(ref) {
+                    return '<div class="backlink-item" data-note-id="' + ref.id + '">' + ref.title + '</div>';
+                }).join('');
             } else {
                 backlinksContainer.innerHTML = '<span style="color:#6c757d;font-size:12px;">暂无引用</span>';
             }
@@ -821,50 +798,15 @@
             const preview = document.getElementById('preview');
             
             let content = editor.value;
-            content = content.replace(/\[\[([^\]]+)\]\]/g, (match, title) => {
-                const note = allNotes.find(n => n.title === title);
+            content = content.replace(/\[\[([^\]]+)\]\]/g, function(match, title) {
+                const note = allNotes.find(function(n) { return n.title === title; });
                 if (note) {
-                    return `<a href="#" class="note-link" data-id="${note.id}" data-title="${title}">[[${title}]]</a>`;
+                    return '<a href="#" class="note-link" data-id="' + note.id + '" data-title="' + title + '">[[' + title + ']]</a>';
                 }
-                return `<span style="color:#dc3545;">[[${title}]]</span>`;
+                return '<span style="color:#dc3545;">[[' + title + ']]</span>';
             });
             
             preview.innerHTML = marked.parse(content);
-            
-            preview.querySelectorAll('.note-link').forEach(link => {
-                link.onclick = (e) => {
-                    e.preventDefault();
-                    const id = parseInt(link.dataset.id);
-                    if (id) loadNote(id);
-                };
-                
-                link.onmouseenter = async (e) => {
-                    const id = parseInt(link.dataset.id);
-                    if (!id) return;
-                    
-                    try {
-                        const response = await fetch(`/api/notes/${id}`);
-                        const note = await response.json();
-                        
-                        const preview = document.getElementById('linkPreview');
-                        preview.innerHTML = `
-                            <h5>${note.title}</h5>
-                            <p>${note.content.substring(0, 150)}${note.content.length > 150 ? '...' : ''}</p>
-                        `;
-                        
-                        const rect = link.getBoundingClientRect();
-                        preview.style.left = rect.left + 'px';
-                        preview.style.top = (rect.bottom + 5) + 'px';
-                        preview.classList.add('active');
-                    } catch (err) {
-                        console.error(err);
-                    }
-                };
-                
-                link.onmouseleave = () => {
-                    document.getElementById('linkPreview').classList.remove('active');
-                };
-            });
         }
         
         function autoSave() {
@@ -878,22 +820,21 @@
             
             if (saveTimer) clearTimeout(saveTimer);
             
-            saveTimer = setTimeout(async () => {
-                await fetch(`/api/notes/${currentNoteId}`, {
+            saveTimer = setTimeout(async function() {
+                await fetch('/api/notes/' + currentNoteId, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content })
+                    body: JSON.stringify({ content: content })
                 });
                 
                 indicator.textContent = '已保存';
                 indicator.className = 'save-indicator saved';
                 
-                setTimeout(() => {
+                setTimeout(function() {
                     indicator.textContent = '';
                 }, 2000);
                 
                 loadAllNotes();
-                loadNote(currentNoteId);
             }, 3000);
         }
         
@@ -908,7 +849,9 @@
             }
             
             const query = text.substring(bracketPos + 2, startPos).toLowerCase();
-            let matches = allNotes.filter(n => n.title.toLowerCase().includes(query));
+            let matches = allNotes.filter(function(n) { 
+                return n.title.toLowerCase().indexOf(query) !== -1; 
+            });
             
             if (matches.length === 0) {
                 popup.classList.remove('active');
@@ -916,13 +859,12 @@
             }
             
             autocompleteIndex = 0;
-            popup.innerHTML = matches.map((note, i) => 
-                `<div class="autocomplete-item ${i === 0 ? 'selected' : ''}" data-title="${note.title}" data-index="${i}">${note.title}</div>`
-            ).join('');
+            popup.innerHTML = matches.map(function(note, i) {
+                return '<div class="autocomplete-item ' + (i === 0 ? 'selected' : '') + '" data-title="' + note.title + '" data-index="' + i + '">' + note.title + '</div>';
+            }).join('');
             
             const rect = editor.getBoundingClientRect();
             const lineHeight = 21;
-            const charsPerLine = Math.floor(rect.width / 8.4);
             const currentLine = text.substring(0, startPos).split('\n').length;
             const lineStart = text.lastIndexOf('\n', startPos - 1) + 1;
             const col = startPos - lineStart;
@@ -930,18 +872,6 @@
             popup.style.left = (rect.left + Math.min(col * 8.4, rect.width - 200)) + 'px';
             popup.style.top = (rect.top + currentLine * lineHeight) + 'px';
             popup.classList.add('active');
-            
-            popup.querySelectorAll('.autocomplete-item').forEach(item => {
-                item.onclick = () => {
-                    insertAutocomplete(item.dataset.title, bracketPos, startPos);
-                };
-                
-                item.onmouseenter = () => {
-                    popup.querySelectorAll('.autocomplete-item').forEach(i => i.classList.remove('selected'));
-                    item.classList.add('selected');
-                    autocompleteIndex = parseInt(item.dataset.index);
-                };
-            });
         }
         
         function insertAutocomplete(title, bracketPos, startPos) {
@@ -959,38 +889,30 @@
             autoSave();
         }
         
-        let modalType = null;
-        
-        function createFolder() {
-            modalType = 'folder';
-            document.getElementById('modalTitle').textContent = '创建新文件夹';
-            document.getElementById('modalInput').value = '';
-            document.getElementById('modalInput').placeholder = '文件夹名称';
-            document.getElementById('createModal').classList.add('active');
-            document.getElementById('modalInput').focus();
+        function showModal(type) {
+            modalType = type;
+            const modal = document.getElementById('createModal');
+            const title = document.getElementById('modalTitle');
+            const input = document.getElementById('modalInput');
+            
+            if (type === 'folder') {
+                title.textContent = '创建新文件夹';
+                input.placeholder = '文件夹名称';
+            } else if (type === 'note') {
+                title.textContent = '创建新笔记';
+                input.placeholder = '笔记标题';
+            } else if (type === 'rename') {
+                title.textContent = '重命名笔记';
+                input.value = document.getElementById('noteTitle').textContent;
+                input.placeholder = '新标题';
+            }
+            
+            input.value = '';
+            modal.classList.add('active');
+            input.focus();
         }
         
-        function createNote() {
-            modalType = 'note';
-            document.getElementById('modalTitle').textContent = '创建新笔记';
-            document.getElementById('modalInput').value = '';
-            document.getElementById('modalInput').placeholder = '笔记标题';
-            document.getElementById('createModal').classList.add('active');
-            document.getElementById('modalInput').focus();
-        }
-        
-        function renameNote() {
-            if (!currentNoteId) return;
-            modalType = 'rename';
-            document.getElementById('modalTitle').textContent = '重命名笔记';
-            document.getElementById('modalInput').value = document.getElementById('noteTitle').textContent;
-            document.getElementById('modalInput').placeholder = '新标题';
-            document.getElementById('createModal').classList.add('active');
-            document.getElementById('modalInput').focus();
-            document.getElementById('modalInput').select();
-        }
-        
-        function closeModal() {
+        function hideModal() {
             document.getElementById('createModal').classList.remove('active');
         }
         
@@ -1002,7 +924,7 @@
                 await fetch('/api/folders', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, parent_id: currentFolderId })
+                    body: JSON.stringify({ name: name, parent_id: currentFolderId })
                 });
                 loadFolders();
             } else if (modalType === 'note') {
@@ -1019,7 +941,7 @@
                 loadNote(note.id);
                 loadNotes();
             } else if (modalType === 'rename') {
-                await fetch(`/api/notes/${currentNoteId}`, {
+                await fetch('/api/notes/' + currentNoteId, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ title: name })
@@ -1029,14 +951,14 @@
                 loadAllNotes();
             }
             
-            closeModal();
+            hideModal();
         }
         
         async function deleteNote() {
             if (!currentNoteId) return;
             if (!confirm('确定要将此笔记移到回收站吗？')) return;
             
-            await fetch(`/api/notes/${currentNoteId}`, {
+            await fetch('/api/notes/' + currentNoteId, {
                 method: 'DELETE'
             });
             
@@ -1047,8 +969,6 @@
             loadAllNotes();
         }
         
-        let searchTimer = null;
-        
         async function performSearch(query) {
             if (!query.trim()) {
                 document.getElementById('searchResults').classList.remove('active');
@@ -1056,19 +976,19 @@
             }
             
             try {
-                const response = await fetch(`/api/search/simple?q=${encodeURIComponent(query)}`);
+                const response = await fetch('/api/search/simple?q=' + encodeURIComponent(query));
                 const results = await response.json();
                 
                 const container = document.getElementById('searchResults');
                 if (results.length === 0) {
                     container.innerHTML = '<div class="search-result-item"><div class="snippet">无搜索结果</div></div>';
                 } else {
-                    container.innerHTML = results.map(r => `
-                        <div class="search-result-item" onclick="loadNote(${r.id}); document.getElementById('searchResults').classList.remove('active');">
-                            <div class="title">${r.title}</div>
-                            <div class="snippet">${r.preview}</div>
-                        </div>
-                    `).join('');
+                    container.innerHTML = results.map(function(r) {
+                        return '<div class="search-result-item" data-note-id="' + r.id + '">' +
+                            '<div class="title">' + r.title + '</div>' +
+                            '<div class="snippet">' + r.preview + '</div>' +
+                            '</div>';
+                    }).join('');
                 }
                 container.classList.add('active');
             } catch (err) {
@@ -1076,18 +996,58 @@
             }
         }
         
-        document.addEventListener('DOMContentLoaded', () => {
-            loadFolders();
-            loadNotes();
-            loadAllNotes();
+        function bindEvents() {
+            const folderContainer = document.getElementById('folderTreeContainer');
+            folderContainer.addEventListener('click', function(e) {
+                const folderItem = e.target.closest('.folder-item');
+                if (folderItem) {
+                    const folderId = folderItem.dataset.folderId;
+                    if (folderId === 'root') {
+                        currentFolderId = null;
+                    } else {
+                        currentFolderId = parseInt(folderId);
+                    }
+                    loadFolders();
+                    loadNotes();
+                }
+            });
+            
+            const notesContainer = document.getElementById('notesListContainer');
+            notesContainer.addEventListener('click', function(e) {
+                const noteItem = e.target.closest('.note-item');
+                if (noteItem) {
+                    const noteId = parseInt(noteItem.dataset.noteId);
+                    loadNote(noteId);
+                }
+            });
+            
+            const backlinksContainer = document.getElementById('backlinks');
+            backlinksContainer.addEventListener('click', function(e) {
+                const backlinkItem = e.target.closest('.backlink-item');
+                if (backlinkItem) {
+                    const noteId = parseInt(backlinkItem.dataset.noteId);
+                    loadNote(noteId);
+                }
+            });
+            
+            const breadcrumbContainer = document.getElementById('breadcrumb');
+            breadcrumbContainer.addEventListener('click', function(e) {
+                if (e.target.tagName === 'A') {
+                    e.preventDefault();
+                    const folderId = parseInt(e.target.dataset.folderId);
+                    currentFolderId = folderId;
+                    loadFolders();
+                    loadNotes();
+                }
+            });
             
             const editor = document.getElementById('editor');
-            editor.addEventListener('input', () => {
+            editor.addEventListener('input', function() {
                 updatePreview();
                 autoSave();
             });
             
-            editor.addEventListener('keydown', (e) => {
+            editor.addEventListener('keydown', function(e) {
                 const popup = document.getElementById('autocompletePopup');
                 
                 if (popup.classList.contains('active')) {
@@ -1116,27 +1076,77 @@
                 }
             });
             
-            editor.addEventListener('keyup', (e) => {
+            editor.addEventListener('keyup', function(e) {
                 if (e.key === '[' || editor.value.substring(editor.selectionStart - 2, editor.selectionStart) === '[[') {
                     showAutocomplete(editor, editor.selectionStart);
                 }
             });
             
+            const popup = document.getElementById('autocompletePopup');
+            popup.addEventListener('click', function(e) {
+                const item = e.target.closest('.autocomplete-item');
+                if (item) {
+                    const editor = document.getElementById('editor');
+                    const bracketPos = editor.value.lastIndexOf('[[', editor.selectionStart);
+                    insertAutocomplete(item.dataset.title, bracketPos, editor.selectionStart);
+                }
+            });
+            
             const searchInput = document.getElementById('searchInput');
-            searchInput.addEventListener('input', () => {
+            searchInput.addEventListener('input', function() {
                 if (searchTimer) clearTimeout(searchTimer);
-                searchTimer = setTimeout(() => {
+                searchTimer = setTimeout(function() {
                     performSearch(searchInput.value);
                 }, 300);
             });
             
-            searchInput.addEventListener('focus', () => {
+            searchInput.addEventListener('focus', function() {
                 if (searchInput.value.trim()) {
                     performSearch(searchInput.value);
                 }
             });
             
-            document.addEventListener('click', (e) => {
+            const searchResults = document.getElementById('searchResults');
+            searchResults.addEventListener('click', function(e) {
+                const item = e.target.closest('.search-result-item');
+                if (item) {
+                    const noteId = parseInt(item.dataset.noteId);
+                    loadNote(noteId);
+                    searchResults.classList.remove('active');
+                }
+            });
+            
+            document.getElementById('btnCreateFolder').addEventListener('click', function() {
+                showModal('folder');
+            });
+            
+            document.getElementById('btnCreateNote').addEventListener('click', function() {
+                showModal('note');
+            });
+            
+            document.getElementById('btnCreateNoteMain').addEventListener('click', function() {
+                showModal('note');
+            });
+            
+            document.getElementById('btnRename').addEventListener('click', function() {
+                showModal('rename');
+            });
+            
+            document.getElementById('btnDelete').addEventListener('click', deleteNote);
+            
+            document.getElementById('btnCancel').addEventListener('click', hideModal);
+            
+            document.getElementById('btnConfirm').addEventListener('click', confirmModal);
+            
+            document.getElementById('modalInput').addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    confirmModal();
+                } else if (e.key === 'Escape') {
+                    hideModal();
+                }
+            });
+            
+            document.addEventListener('click', function(e) {
                 if (!e.target.closest('.search-box')) {
                     document.getElementById('searchResults').classList.remove('active');
                 }
@@ -1144,15 +1154,9 @@
                     document.getElementById('autocompletePopup').classList.remove('active');
                 }
             });
-            
-            document.getElementById('modalInput').addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    confirmModal();
-                } else if (e.key === 'Escape') {
-                    closeModal();
-                }
-            });
-        });
+        }
+        
+        document.addEventListener('DOMContentLoaded', init);
     </script>
 </body>
 </html>
